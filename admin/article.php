@@ -141,6 +141,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $link = db()->prepare("INSERT INTO article_$table (article_id,$column) VALUES (?,?)");
         foreach (array_unique(array_map('intval', $_POST[$table] ?? [])) as $itemId) if ($itemId) $link->execute([$id, $itemId]);
     }
+    start_session();
+    $_SESSION['article_upload_error'] = upload_article_gallery_image($id);
+    $_SESSION['article_image_added'] = empty($_SESSION['article_upload_error']) && isset($_FILES['gallery_image']) && $_FILES['gallery_image']['error'] !== UPLOAD_ERR_NO_FILE;
     header('Location: ' . url('admin/article.php?id=' . $id . '&saved=1')); exit;
 }
 $uploadError = $_SESSION['article_upload_error'] ?? null;
