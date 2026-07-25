@@ -15,6 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form'] ?? '') === 'newslet
 
         $statement = db()->prepare('INSERT INTO newsletter_subscribers (email) VALUES (?) ON DUPLICATE KEY UPDATE id = id');
         $statement->execute([$email]);
+        record_form_submission('newsletter');
         $newsletterSubscribed = true;
     } catch (RuntimeException $exception) {
         $newsletterError = $exception->getMessage();
