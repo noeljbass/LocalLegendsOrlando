@@ -67,31 +67,24 @@ function selected_taxonomy_names(string $table, int $articleId): array {
 }
 
 function article_editor_media(int $articleId): array {
-    $statement = db()->prepare("SELECT DISTINCT m.id,m.file_name,m.alt_text
-        FROM media_uploads m
-        LEFT JOIN interview_media im ON im.media_id=m.id
-        LEFT JOIN interview_submissions i ON i.id=im.interview_id AND i.article_id=?
-        LEFT JOIN article_media am ON am.media_id=m.id AND am.article_id=?
-        WHERE i.id IS NOT NULL OR am.article_id IS NOT NULL
-        ORDER BY m.id");
-    $statement->execute([$articleId, $articleId]);
-    return $statement->fetchAll();
-}
+    $media = [];
+    $queries = [
+        'SELECT m.id,m.file_name,m.alt_text FROM media_uploads m JOIN interview_media im ON im.media_id=m.id JOIN interview_submissions i ON i.id=im.interview_id WHERE i.article_id=? ORDER BY im.id',
+        'SELECT m.id,m.file_name,m.alt_text FROM media_uploads m JOIN article_media am ON am.media_id=m.id WHERE am.article_id=? ORDER BY am.sort_order,m.id',
+    ];
 
-function article_editor_media(int $articleId, bool $hasSourceInterview): array {
-    if (!$hasSourceInterview) {
-        return db()->query('SELECT id,file_name,alt_text FROM media_uploads ORDER BY created_at DESC')->fetchAll();
+    foreach ($queries as $sql) {
+        try {
+            $statement = db()->prepare($sql);
+            $statement->execute([$articleId]);
+            foreach ($statement->fetchAll() as $item) $media[(int) $item['id']] = $item;
+        } catch (Throwable $exception) {
+            // Older deployments may not have every optional media-link table yet.
+            error_log('Article editor media query failed: ' . $exception->getMessage());
+        }
     }
 
-    $statement = db()->prepare("SELECT DISTINCT m.id,m.file_name,m.alt_text
-        FROM media_uploads m
-        LEFT JOIN interview_media im ON im.media_id=m.id
-        LEFT JOIN interview_submissions i ON i.id=im.interview_id AND i.article_id=?
-        LEFT JOIN article_media am ON am.media_id=m.id AND am.article_id=?
-        WHERE i.id IS NOT NULL OR am.article_id IS NOT NULL
-        ORDER BY m.id");
-    $statement->execute([$articleId, $articleId]);
-    return $statement->fetchAll();
+    return array_values($media);
 }
 
 function upload_article_gallery_image(int $articleId): ?string {
