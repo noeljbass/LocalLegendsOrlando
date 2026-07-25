@@ -72,12 +72,51 @@ function article_submission_media(int $articleId): array {
     return $statement->fetchAll();
 }
 
+function upload_article_gallery_image(int $articleId): ?string {
+    $file = $_FILES['gallery_image'] ?? null;
+    if (!$file || $file['error'] === UPLOAD_ERR_NO_FILE) return null;
+    if ($file['error'] !== UPLOAD_ERR_OK || $file['size'] > 5 * 1024 * 1024) return 'The article was saved, but the image could not be added. Choose an image under 5 MB.';
+
+    $allowed = ['image/jpeg'=>'jpg', 'image/png'=>'png', 'image/webp'=>'webp', 'image/gif'=>'gif'];
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+    if (!isset($allowed[$mime]) || !@getimagesize($file['tmp_name'])) return 'The article was saved, but the image could not be added. Choose a valid JPG, PNG, WebP, or GIF image.';
+
+    $fileName = bin2hex(random_bytes(16)) . '.' . $allowed[$mime];
+    $uploadPath = __DIR__ . '/../uploads/' . $fileName;
+    if (!move_uploaded_file($file['tmp_name'], $uploadPath)) return 'The article was saved, but the image upload failed. Please try again.';
+
+    try {
+        db()->beginTransaction();
+        db()->prepare('INSERT INTO media_uploads (file_name,original_name,mime_type,file_size,alt_text,uploaded_by) VALUES (?,?,?,?,?,?)')->execute([$fileName, basename($file['name']), $mime, $file['size'], trim($_POST['gallery_image_alt'] ?? ''), admin_user()['id']]);
+        $mediaId = (int) db()->lastInsertId();
+        $orderStatement = db()->prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 FROM article_media WHERE article_id=?');
+        $orderStatement->execute([$articleId]);
+        db()->prepare('INSERT INTO article_media (article_id,media_id,sort_order) VALUES (?,?,?)')->execute([$articleId, $mediaId, (int) $orderStatement->fetchColumn()]);
+        db()->commit();
+    } catch (Throwable $exception) {
+        if (db()->inTransaction()) db()->rollBack();
+        if (is_file($uploadPath)) unlink($uploadPath);
+        return 'The article was saved, but the image could not be linked to it. Please try again.';
+    }
+    return null;
+}
+
 $id = (int) ($_GET['id'] ?? 0);
 $article = ['title'=>'','slug'=>'','excerpt'=>'','content'=>'','seo_title'=>'','meta_description'=>'','status'=>'draft','is_featured'=>0,'published_at'=>'','featured_image_id'=>null,'profile_image_id'=>null,'profile_backlink_url'=>'','profile_social_links'=>'','business_phone'=>'','business_address'=>'','profile_display_name'=>'','profile_label'=>'','profile_bio'=>'','profile_type'=>'company','public_type'=>'story'];
 if ($id) { $statement = db()->prepare('SELECT * FROM articles WHERE id=?'); $statement->execute([$id]); $article = $statement->fetch() ?: exit('Article not found.'); }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
+    if (($_POST['action'] ?? '') === 'upload_gallery' && $id) {
+        $file = $_FILES['gallery_image'] ?? null;
+        $uploadError = (!$file || $file['error'] === UPLOAD_ERR_NO_FILE)
+            ? 'Choose a picture to add to this article.'
+            : upload_article_gallery_image($id);
+        start_session();
+        $_SESSION['article_upload_error'] = $uploadError;
+        $_SESSION['article_image_added'] = $uploadError === null;
+        header('Location: ' . url('admin/article.php?id=' . $id)); exit;
+    }
     if (isset($_POST['delete']) && $id) {
         db()->prepare('DELETE FROM articles WHERE id=?')->execute([$id]);
         header('Location: ' . url('admin/articles.php')); exit;
@@ -104,10 +143,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     header('Location: ' . url('admin/article.php?id=' . $id . '&saved=1')); exit;
 }
+$uploadError = $_SESSION['article_upload_error'] ?? null;
+$imageAdded = $_SESSION['article_image_added'] ?? false;
+unset($_SESSION['article_upload_error'], $_SESSION['article_image_added']);
 $categories = db()->query('SELECT * FROM categories ORDER BY name')->fetchAll();
 $tags = db()->query('SELECT * FROM tags ORDER BY name')->fetchAll();
 $sourceInterview = $id ? article_source_interview($id) : null;
 $submissionMedia = $id ? article_submission_media($id) : [];
+$articleGallery = $id ? article_media_gallery($id) : [];
 $media = $submissionMedia ?: db()->query('SELECT id,file_name,alt_text FROM media_uploads ORDER BY created_at DESC')->fetchAll();
 $articleCategories = $id ? selected_ids('categories', $id) : []; $articleTags = $id ? selected_ids('tags', $id) : [];
 $articleTagNames = $id ? selected_taxonomy_names('tags', $id) : [];
@@ -117,7 +160,8 @@ $featuredBadgeHtml = featured_badge_embed_html($badgeArticle);
 $featuredBadgeTrackedUrl = article_public_tracked_badge_url($badgeArticle);
 require __DIR__ . '/partials/header.php';
 ?>
-<div class="admin-heading"><div><p class="eyebrow">Editorial</p><h1><?= $id ? 'Edit article' : 'New article' ?></h1></div><a href="<?= url('admin/articles.php') ?>">← All articles</a></div><?php if (isset($_GET['saved'])): ?><p class="notice">Article saved.</p><?php endif; ?>
+<div class="admin-heading"><div><p class="eyebrow">Editorial</p><h1><?= $id ? 'Edit article' : 'New article' ?></h1></div><a href="<?= url('admin/articles.php') ?>">← All articles</a></div><?php if (isset($_GET['saved'])): ?><p class="notice">Article saved.</p><?php endif; ?><?php if ($imageAdded): ?><p class="notice">Image added to this article's gallery.</p><?php endif; ?><?php if ($uploadError): ?><p class="form-error"><?= e($uploadError) ?></p><?php endif; ?>
+<?php if ($id): ?><section class="article-image-upload" aria-labelledby="article-image-upload-heading"><h2 id="article-image-upload-heading">Article gallery images</h2><p>Select a picture and click <strong>Add image</strong>. It will be saved immediately to this article and displayed at the bottom of the published article with the other submitted pictures.</p><form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="upload_gallery"><div class="article-image-upload-fields"><label>Picture <small>JPG, PNG, WebP, or GIF up to 5 MB.</small><input required type="file" name="gallery_image" accept="image/jpeg,image/png,image/webp,image/gif"></label><label>Image description <small>Helps visitors using screen readers.</small><input name="gallery_image_alt" maxlength="255" placeholder="Describe what is shown in the picture"></label><button class="button" type="submit">Add image</button></div></form><?php if ($articleGallery): ?><div class="article-image-upload-gallery" aria-label="Images currently saved to this article"><?php foreach ($articleGallery as $galleryItem): ?><figure><img src="<?= e(media_url($galleryItem['file_name'])) ?>" alt="<?= e($galleryItem['alt_text'] ?? '') ?>" loading="lazy"><figcaption><?= e(($galleryItem['alt_text'] ?? '') ?: $galleryItem['original_name']) ?></figcaption></figure><?php endforeach; ?></div><?php else: ?><p class="taxonomy-note">No gallery images are currently saved to this article.</p><?php endif; ?></section><?php else: ?><section class="article-image-upload"><h2>Article gallery images</h2><p>Save the new article first, then you can upload pictures directly to its gallery.</p></section><?php endif; ?>
 <form class="editor-form" method="post" data-article-editor data-site-url="<?= e(url()) ?>" data-badge-logo-url="<?= e(featured_badge_logo_url()) ?>"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><div><label>Title<input required name="title" value="<?= e($article['title']) ?>"></label><label>Slug<input name="slug" value="<?= e($article['slug']) ?>" placeholder="Generated from title if left blank"></label><label>Short excerpt<textarea name="excerpt" rows="3"><?= e($article['excerpt']) ?></textarea></label><label>Story content <small>HTML is supported for headings and paragraphs.</small><textarea required name="content" rows="16" data-article-content><?= e($article['content']) ?></textarea></label><?php if ($sourceInterview): ?><section class="interview-snippets" aria-labelledby="interview-snippets-heading"><h2 id="interview-snippets-heading">Interview answers</h2><p>Use these submitter-provided answers as building blocks. Place your cursor in the story content field, then insert the answer wherever you want it.</p><?php foreach ($interviewSnippets as $label => $snippet): ?><?php if (trim($snippet['answer']) !== ''): ?><?php $snippetHtml = '<h2>' . e($snippet['heading']) . '</h2>\n<p>' . nl2br(e($snippet['answer'])) . '</p>\n'; ?><details><summary><?= e($label) ?></summary><p><?= nl2br(e($snippet['answer'])) ?></p><button type="button" class="button button-small" data-insert-article-html="<?= e($snippetHtml) ?>">Insert here</button></details><?php endif; ?><?php endforeach; ?></section><?php endif; ?></div><aside><label>Publishing status<select name="status"><?php foreach (['draft','published','archived'] as $status): ?><option value="<?= $status ?>" <?= $article['status'] === $status ? 'selected' : '' ?>><?= ucfirst($status) ?></option><?php endforeach; ?></select></label><label>Publish date<input type="datetime-local" name="published_at" value="<?= e($article['published_at'] ? date('Y-m-d\TH:i', strtotime($article['published_at'])) : '') ?>"></label><label class="checkbox"><input type="checkbox" name="is_featured" <?= $article['is_featured'] ? 'checked' : '' ?>> Featured story</label><fieldset class="image-choices"><legend>Featured image</legend><?php if ($submissionMedia): ?><p class="taxonomy-note">Showing images from this submission.</p><?php endif; ?><label class="image-choice image-choice-empty"><input type="radio" name="featured_image_id" value="" <?= empty($article['featured_image_id']) ? 'checked' : '' ?>><span>No image selected</span></label><?php foreach ($media as $item): $imageLabel = $item['alt_text'] ?: 'Uploaded image'; ?><label class="image-choice"><input type="radio" name="featured_image_id" value="<?= $item['id'] ?>" <?= (int)$article['featured_image_id'] === (int)$item['id'] ? 'checked' : '' ?>><img src="<?= url('uploads/' . $item['file_name']) ?>" alt="<?= e($imageLabel) ?>" loading="lazy"><span><?= e($imageLabel) ?></span></label><?php endforeach; ?></fieldset><label>Public type<select name="public_type"><option value="story" <?= ($article['public_type'] ?? 'story') === 'story' ? 'selected' : '' ?>>Story</option><option value="article" <?= ($article['public_type'] ?? 'story') === 'article' ? 'selected' : '' ?>>Article</option></select></label><section class="featured-badge-embed" data-featured-badge-section><h2>Featured Badge Embed</h2><p class="taxonomy-note">Copy this HTML into an email for the featured business. The badge link will only work publicly after the article is published.</p><p data-badge-empty <?= $featuredBadgeHtml !== '' ? 'hidden' : '' ?>>Enter or generate an article slug to create the badge embed code.</p><div data-badge-content <?= $featuredBadgeHtml === '' ? 'hidden' : '' ?>><label>HTML embed code<textarea readonly rows="10" data-badge-html><?= e($featuredBadgeHtml) ?></textarea></label><button type="button" class="button button-small" data-copy-target="badge-html">Copy HTML</button><h3>Preview</h3><div class="featured-badge-preview" data-badge-preview><?= $featuredBadgeHtml ?></div><label>Tracked destination URL<input readonly data-badge-url value="<?= e($featuredBadgeTrackedUrl) ?>"></label><button type="button" class="button button-small" data-copy-target="badge-url">Copy Tracked Link</button></div></section><label>Sidebar profile type<select name="profile_type"><option value="company" <?= ($article['profile_type'] ?? 'company') === 'company' ? 'selected' : '' ?>>Company</option><option value="author" <?= ($article['profile_type'] ?? 'company') === 'author' ? 'selected' : '' ?>>Author</option></select></label><label>Sidebar display name<input name="profile_display_name" value="<?= e($article['profile_display_name'] ?? '') ?>" placeholder="Defaults to company/story title"></label><label>Sidebar label<input name="profile_label" value="<?= e($article['profile_label'] ?? '') ?>" placeholder="Founder, writer, advisor…"></label><label>Sidebar bio<textarea name="profile_bio" rows="4" placeholder="Short author or company bio"><?= e($article['profile_bio'] ?? '') ?></textarea></label><fieldset class="image-choices"><legend>Sidebar profile picture</legend><label class="image-choice image-choice-empty"><input type="radio" name="profile_image_id" value="" <?= empty($article['profile_image_id']) ? 'checked' : '' ?>><span>Use featured image</span></label><?php foreach ($media as $item): $imageLabel = $item['alt_text'] ?: 'Uploaded image'; ?><label class="image-choice"><input type="radio" name="profile_image_id" value="<?= $item['id'] ?>" <?= (int)($article['profile_image_id'] ?? 0) === (int)$item['id'] ? 'checked' : '' ?>><img src="<?= url('uploads/' . $item['file_name']) ?>" alt="<?= e($imageLabel) ?>" loading="lazy"><span><?= e($imageLabel) ?></span></label><?php endforeach; ?></fieldset><label>Profile backlink URL<input name="profile_backlink_url" value="<?= e($article['profile_backlink_url'] ?? '') ?>" placeholder="https://example.com"></label><label>Profile social links<textarea name="profile_social_links" rows="4" placeholder="Instagram: https://instagram.com/example
 Facebook: https://facebook.com/example"><?= e($article['profile_social_links'] ?? '') ?></textarea></label><label>Business phone<input name="business_phone" type="tel" value="<?= e($article['business_phone'] ?? '') ?>" placeholder="(407) 555-0100"></label><label>Business address<input name="business_address" value="<?= e($article['business_address'] ?? '') ?>" placeholder="123 Main St, Orlando, FL"></label><fieldset class="taxonomy-checks"><legend>Categories</legend><p class="taxonomy-note"><strong>Primary homepage categories:</strong> Food & drink, Health & wellness, Home & services, and Makers & creatives control the homepage category destinations.</p><?php foreach ($categories as $category): ?><label class="checkbox"><input type="checkbox" name="categories[]" value="<?= $category['id'] ?>" <?= in_array($category['id'], $articleCategories) ? 'checked' : '' ?>><?= e($category['name']) ?></label><?php endforeach; ?><label>Add categories <small>Comma or line separated.</small><input name="new_category" placeholder="New category"></label></fieldset><fieldset class="taxonomy-checks"><legend>Tags</legend><label>Tags <small>Type tags separated by commas or lines. Existing tags are suggested as you type.</small><input name="tag_names" list="tag-suggestions" value="<?= e(implode(', ', $articleTagNames)) ?>" placeholder="Orlando, family owned, coffee"></label><datalist id="tag-suggestions"><?php foreach ($tags as $tag): ?><option value="<?= e($tag['name']) ?>"></option><?php endforeach; ?></datalist></fieldset><label>SEO title<input name="seo_title" value="<?= e($article['seo_title']) ?>"></label><label>Meta description<textarea name="meta_description" rows="4"><?= e($article['meta_description']) ?></textarea></label><button class="button">Save article</button><?php if ($id): ?><button class="delete-button" name="delete" value="1" onclick="return confirm('Delete this article permanently?')">Delete article</button><?php endif; ?></aside></form>
 <?php require __DIR__ . '/partials/footer.php'; ?>
