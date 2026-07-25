@@ -78,6 +78,22 @@ function article_editor_media(int $articleId): array {
     return $statement->fetchAll();
 }
 
+function article_editor_media(int $articleId, bool $hasSourceInterview): array {
+    if (!$hasSourceInterview) {
+        return db()->query('SELECT id,file_name,alt_text FROM media_uploads ORDER BY created_at DESC')->fetchAll();
+    }
+
+    $statement = db()->prepare("SELECT DISTINCT m.id,m.file_name,m.alt_text
+        FROM media_uploads m
+        LEFT JOIN interview_media im ON im.media_id=m.id
+        LEFT JOIN interview_submissions i ON i.id=im.interview_id AND i.article_id=?
+        LEFT JOIN article_media am ON am.media_id=m.id AND am.article_id=?
+        WHERE i.id IS NOT NULL OR am.article_id IS NOT NULL
+        ORDER BY m.id");
+    $statement->execute([$articleId, $articleId]);
+    return $statement->fetchAll();
+}
+
 function upload_article_gallery_image(int $articleId): ?string {
     $file = $_FILES['gallery_image'] ?? null;
     if (!$file || $file['error'] === UPLOAD_ERR_NO_FILE) return null;
