@@ -217,7 +217,7 @@ function public_editorial_articles(int $limit = 12, ?string $category = null, ?s
 
 function published_article_by_slug(string $slug): ?array {
     try {
-        $sql = "SELECT a.*, m.file_name AS image, u.name AS author" . article_profile_select_sql() . optional_article_column('profile_backlink_url') . optional_article_column('profile_social_links') . optional_article_column('business_phone') . optional_article_column('business_address') . optional_article_column('profile_display_name') . optional_article_column('profile_label') . optional_article_column('profile_bio') . optional_article_column('profile_type') . article_public_type_select_sql() . " FROM articles a LEFT JOIN media_uploads m ON m.id=a.featured_image_id LEFT JOIN users u ON u.id=a.author_id" . article_profile_join_sql() . " WHERE a.status='published' AND a.slug=? LIMIT 1";
+        $sql = "SELECT a.*, m.file_name AS image, u.name AS author" . article_profile_select_sql() . optional_article_column('profile_backlink_url') . optional_article_column('profile_social_links') . optional_article_column('business_phone') . optional_article_column('business_address') . optional_article_column('profile_display_name') . optional_article_column('profile_label') . optional_article_column('profile_bio') . optional_article_column('profile_type') . article_public_type_select_sql() . " FROM articles a LEFT JOIN media_uploads m ON m.id=a.featured_image_id LEFT JOIN users u ON u.id=a.author_id" . article_profile_join_sql() . " WHERE a.status IN ('published','preview') AND a.slug=? LIMIT 1";
         $stmt = db()->prepare($sql);
         $stmt->execute([$slug]);
         $article = $stmt->fetch();
@@ -225,7 +225,7 @@ function published_article_by_slug(string $slug): ?array {
 
         $compactSlug = compact_slug($slug);
         if ($compactSlug === '') return null;
-        $stmt = db()->query("SELECT a.*, m.file_name AS image, u.name AS author" . article_profile_select_sql() . optional_article_column('profile_backlink_url') . optional_article_column('profile_social_links') . optional_article_column('business_phone') . optional_article_column('business_address') . optional_article_column('profile_display_name') . optional_article_column('profile_label') . optional_article_column('profile_bio') . optional_article_column('profile_type') . article_public_type_select_sql() . " FROM articles a LEFT JOIN media_uploads m ON m.id=a.featured_image_id LEFT JOIN users u ON u.id=a.author_id" . article_profile_join_sql() . " WHERE a.status='published'");
+        $stmt = db()->query("SELECT a.*, m.file_name AS image, u.name AS author" . article_profile_select_sql() . optional_article_column('profile_backlink_url') . optional_article_column('profile_social_links') . optional_article_column('business_phone') . optional_article_column('business_address') . optional_article_column('profile_display_name') . optional_article_column('profile_label') . optional_article_column('profile_bio') . optional_article_column('profile_type') . article_public_type_select_sql() . " FROM articles a LEFT JOIN media_uploads m ON m.id=a.featured_image_id LEFT JOIN users u ON u.id=a.author_id" . article_profile_join_sql() . " WHERE a.status IN ('published','preview')");
         foreach ($stmt->fetchAll() as $candidate) {
             if (compact_slug((string) $candidate['slug']) === $compactSlug || slugify((string) $candidate['title']) === $slug) return $candidate;
         }

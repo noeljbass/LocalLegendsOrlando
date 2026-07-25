@@ -28,7 +28,7 @@ CREATE TABLE articles (
   public_type ENUM('story','article') NOT NULL DEFAULT 'story',
   seo_title VARCHAR(255) NULL,
   meta_description VARCHAR(320) NULL,
-  status ENUM('draft','published','archived') NOT NULL DEFAULT 'draft',
+  status ENUM('draft','preview','published','archived') NOT NULL DEFAULT 'draft',
   is_featured TINYINT(1) NOT NULL DEFAULT 0,
   published_at DATETIME NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
