@@ -5,6 +5,7 @@ A warm, community-first digital publication for the people, businesses, creators
 ## What is included
 
 - Public home, stories, story detail, categories, tags, search, About, Contact, and feature application pages.
+- A homepage newsletter signup that stores unique email addresses in `newsletter_subscribers`.
 - A protected admin area for article publishing, categories, tags, submissions, interviews, and media uploads.
 - A direct-link-only `/feature-interview/` multi-step interview that can be converted into an article draft from the admin area.
 - Article metadata, canonical URLs, Open Graph/Twitter basics, Schema.org Article data, XML sitemap, and robots controls.
