@@ -42,3 +42,17 @@
 .article-profile .profile-label{font-size:.78rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--gold);margin:-.55rem 0 .75rem}.article-profile .profile-bio{font-size:.9rem;line-height:1.55;margin:0 0 1rem}
 .featured-badge-embed{border-top:1px solid var(--line);margin:1.25rem 0;padding-top:1.25rem}.featured-badge-embed h2{font-size:1.5rem;margin:.1rem 0 .45rem}.featured-badge-embed h3{font-size:1.15rem;margin:1rem 0 .5rem}.featured-badge-embed textarea{min-height:230px;font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:.78rem;line-height:1.45}.featured-badge-embed .button{margin:.1rem 0 1rem}.featured-badge-preview{background:#f8f6f1;border:1px solid var(--line);margin-bottom:1rem;padding:1rem}
 .article-image-upload-fields{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1fr) auto;gap:.75rem;align-items:end}.article-image-upload-fields label{display:block;font-size:.8rem;font-weight:700}.article-image-upload-fields input{width:100%;font:inherit;border:1px solid #cfc5b4;background:#fff;padding:.65rem;margin-top:.3rem}.article-image-upload-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.75rem;margin-top:1.25rem}.article-image-upload-gallery figure{margin:0;background:#fff;padding:.4rem;border:1px solid var(--line)}.article-image-upload-gallery img{display:block;width:100%;height:105px;object-fit:cover}.article-image-upload-gallery figcaption{font-size:.72rem;margin-top:.3rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:760px){.article-image-upload-fields{grid-template-columns:1fr}.article-image-upload-fields .button{justify-self:start}}
+
+/* Founder-led About page */
+.about-intro h1{max-width:1100px;font-size:clamp(3rem,5.2vw,5.25rem)}
+.about-intro>p:last-child{max-width:760px;margin-top:1.5rem}
+.about-story>section+section{margin-top:4.5rem;padding-top:1.5rem;border-top:1px solid var(--line)}
+.about-story a{color:var(--gold);text-decoration:underline;text-underline-offset:.2em}
+.about-cta{background:#eee9dc;text-align:center;border-top:1px solid var(--line)}
+.about-cta__inner{max-width:800px;margin:auto}
+.about-cta h2{margin-bottom:1rem}
+.about-cta p{max-width:650px;margin:0 auto 2rem}
+.about-cta__actions{display:flex;justify-content:center;align-items:center;gap:1.8rem}
+.about-video__embed{position:relative;overflow:hidden;aspect-ratio:16/9;max-width:1000px;margin:auto}
+.about-video__embed iframe{width:100%;height:100%;border:0}
+@media(max-width:760px){.about-story>section+section{margin-top:3rem;padding-top:.5rem}.about-cta__actions{flex-direction:column;gap:1.4rem}}
